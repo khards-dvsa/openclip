@@ -1,0 +1,57 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    permissions:
+      contents: write # to publish releases from version tags
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Build app
+        env:
+          SIGN_IDENTITY: "-" # ad hoc; there is no Apple Developer ID to sign with
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then export VERSION="${GITHUB_REF_NAME#v}"; fi
+          ./scripts/build-app.sh
+
+      - name: Check it is a universal binary
+        run: |
+          archs="$(lipo -archs build/OpenClip.app/Contents/MacOS/OpenClip)"
+          echo "Architectures: $archs"
+          [[ "$archs" == *arm64* && "$archs" == *x86_64* ]]
+
+      - name: Package DMG
+        run: ./scripts/make-dmg.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: OpenClip
+          path: |
+            build/OpenClip.dmg
+            build/OpenClip.dmg.sha256
+          retention-days: 14
+
+      - name: Publish release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" build/OpenClip.dmg build/OpenClip.dmg.sha256 \
+            --title "OpenClip ${GITHUB_REF_NAME#v}" \
+            --notes-file .github/release-notes.md

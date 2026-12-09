@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Builds build/OpenClip.app. Pass --install to also copy it to /Applications.
+# Set VERSION (e.g. 1.2.0) to stamp the app's version; otherwise Resources/Info.plist's is used.
 #
 # The app is signed with a self-signed "OpenClip Local Signing" certificate, created on first run
 # in its own keychain, so macOS keeps the Screen Recording permission across rebuilds.
@@ -9,6 +10,11 @@ set -euo pipefail
 APP_NAME="OpenClip"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$ROOT/build/$APP_NAME.app"
+
+if [[ -n "${VERSION:-}" && ! "$VERSION" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]]; then
+    echo "VERSION must look like 1.2.3 (got '$VERSION')" >&2
+    exit 1
+fi
 
 LOCAL_IDENTITY="OpenClip Local Signing"
 SIGNING_DIR="$HOME/Library/Application Support/OpenClip/Signing"
@@ -91,6 +97,11 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/$APP_NAME"
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
 cp "$WORK/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+if [[ -n "${VERSION:-}" ]]; then
+    echo "    version: $VERSION"
+    /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" \
+        -c "Set :CFBundleVersion $VERSION" "$APP/Contents/Info.plist"
+fi
 
 echo "==> Signing"
 if [[ -n "${SIGN_IDENTITY:-}" ]]; then
